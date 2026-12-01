@@ -7,11 +7,20 @@
 
 #include <aidl/vendor/oplus/hardware/radio/BnOplusRadioResponse.h>
 
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <optional>
+
 namespace aidl::vendor::oplus::hardware::radio {
 
 class OplusRadioResponse : public BnOplusRadioResponse {
   public:
-    explicit OplusRadioResponse(int32_t& result);
+    // Waits for the setNrMode response matching serial. Returns the combined
+    // status (0 on success), or nullopt on timeout.
+    std::optional<int32_t> waitForNrModeResponse(int32_t serial,
+                                                 std::chrono::milliseconds timeout);
+
     ndk::ScopedAStatus setCallbackExtResponse() override;
     ndk::ScopedAStatus setNrModeResponse(const OplusRadioResponseInfo& info,
                                          int32_t result) override;
@@ -82,7 +91,12 @@ class OplusRadioResponse : public BnOplusRadioResponse {
             const OplusRadioResponseInfo& info, const std::vector<int32_t>& retryCount) override;
 
   private:
-    int32_t& result_;
+    // setNrMode is oneway and its response arrives on a binder thread, possibly
+    // after main() gave up waiting, so the state must live in this object.
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::optional<int32_t> nr_mode_serial_;
+    int32_t nr_mode_status_ = 0;
 };
 
 };  // namespace aidl::vendor::oplus::hardware::radio

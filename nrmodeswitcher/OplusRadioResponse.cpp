@@ -7,7 +7,14 @@
 
 namespace aidl::vendor::oplus::hardware::radio {
 
-OplusRadioResponse::OplusRadioResponse(int32_t& result) : result_(result) {}
+std::optional<int32_t> OplusRadioResponse::waitForNrModeResponse(
+        int32_t serial, std::chrono::milliseconds timeout) {
+    std::unique_lock lock(mutex_);
+    if (!cv_.wait_for(lock, timeout, [&] { return nr_mode_serial_ == serial; })) {
+        return std::nullopt;
+    }
+    return nr_mode_status_;
+}
 
 ndk::ScopedAStatus OplusRadioResponse::setCallbackExtResponse() {
     return ndk::ScopedAStatus::ok();
@@ -15,7 +22,12 @@ ndk::ScopedAStatus OplusRadioResponse::setCallbackExtResponse() {
 
 ndk::ScopedAStatus OplusRadioResponse::setNrModeResponse(const OplusRadioResponseInfo& info,
                                                          int32_t result) {
-    result_ = result;
+    {
+        std::lock_guard lock(mutex_);
+        nr_mode_serial_ = info.serial;
+        nr_mode_status_ = info.error != 0 ? info.error : result;
+    }
+    cv_.notify_all();
     return ndk::ScopedAStatus::ok();
 }
 
