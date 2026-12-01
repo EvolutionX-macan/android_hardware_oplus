@@ -9,6 +9,7 @@ import android.os.Parcel;
 import android.os.RemoteException;
 import com.oplus.app.OplusAppInfo;
 import com.oplus.app.OplusTaskInfoChangeListener;
+import com.oplus.osense.complexscene.OplusComplexSceneObserver;
 import java.util.List;
 
 /* loaded from: classes.dex */
@@ -26,6 +27,15 @@ public class OplusActivityManager extends OplusBaseActivityManager implements IO
 
         private LazyHolder() {
         }
+    }
+
+    // Complex scene notifications require the stock OSense service.
+    public boolean registerComplexSceneObserver(Bundle config, OplusComplexSceneObserver observer) {
+        return false;
+    }
+
+    public boolean unregisterComplexSceneObserver(Bundle config, OplusComplexSceneObserver observer) {
+        return false;
     }
 
     public void swapDockedFullscreenStack() throws RemoteException {
