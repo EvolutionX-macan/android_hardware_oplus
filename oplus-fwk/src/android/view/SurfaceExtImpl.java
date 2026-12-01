@@ -20,15 +20,17 @@ public class SurfaceExtImpl implements ISurfaceExt {
     }
 
     @Override
-    public native void nativeSetMaxDequeuedBufferCount(long nativeObject, int bufferCount);
+    // COS 17 liboplusgui_jni registers this method with the JNI signature (JI)I.
+    public native int nativeSetMaxDequeuedBufferCount(long nativeObject, int bufferCount);
 
     @Override
-    public void setMaxDequeuedBufferCount(int bufferCount) {
+    public int setMaxDequeuedBufferCount(int bufferCount) {
         synchronized (mLock) {
             mNativeObject = mSurface.mNativeObject;
             if (mNativeObject != 0) {
-                nativeSetMaxDequeuedBufferCount(mNativeObject, bufferCount);
+                return nativeSetMaxDequeuedBufferCount(mNativeObject, bufferCount);
             }
+            return -1;
         }
     }
 }
