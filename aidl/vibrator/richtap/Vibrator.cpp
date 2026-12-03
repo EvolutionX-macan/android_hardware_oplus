@@ -22,19 +22,7 @@ namespace android {
 namespace hardware {
 namespace vibrator {
 
-Vibrator::Vibrator() {
-    uint32_t deviceType = 0;
-
-    int32_t ret = aac_vibra_init(&deviceType);
-    if (ret) {
-        ALOGE("AAC init failed: %d\n", ret);
-        return;
-    }
-
-    aac_vibra_looper_start();
-
-    ALOGI("AAC init success: %u\n", deviceType);
-}
+Vibrator::Vibrator(std::shared_ptr<HapticsBackend> backend) : mBackend(std::move(backend)) {}
 
 ndk::ScopedAStatus Vibrator::getCapabilities(int32_t* _aidl_return) {
     *_aidl_return = IVibrator::CAP_ON_CALLBACK | IVibrator::CAP_PERFORM_CALLBACK |
@@ -44,7 +32,9 @@ ndk::ScopedAStatus Vibrator::getCapabilities(int32_t* _aidl_return) {
 }
 
 ndk::ScopedAStatus Vibrator::off() {
-    int32_t ret = aac_vibra_off();
+    std::lock_guard<std::mutex> lock(mBackend->mutex);
+    if (!mBackend->ready) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
+    int32_t ret = mBackend->off();
     if (ret) {
         ALOGE("AAC off failed: %d\n", ret);
         return ndk::ScopedAStatus(AStatus_fromExceptionCode(EX_SERVICE_SPECIFIC));
@@ -55,7 +45,10 @@ ndk::ScopedAStatus Vibrator::off() {
 
 ndk::ScopedAStatus Vibrator::on(int32_t timeoutMs,
                                 const std::shared_ptr<IVibratorCallback>& callback) {
-    int32_t ret = aac_vibra_looper_on(timeoutMs);
+    std::lock_guard<std::mutex> lock(mBackend->mutex);
+    if (!mBackend->ready) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
+    if (timeoutMs <= 0) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+    int32_t ret = mBackend->on(timeoutMs);
     if (ret < 0) {
         ALOGE("AAC on failed: %d\n", ret);
         return ndk::ScopedAStatus(AStatus_fromExceptionCode(EX_SERVICE_SPECIFIC));
@@ -93,7 +86,9 @@ ndk::ScopedAStatus Vibrator::perform(Effect effect, EffectStrength es,
             return ndk::ScopedAStatus(AStatus_fromExceptionCode(EX_UNSUPPORTED_OPERATION));
     }
 
-    int32_t ret = aac_vibra_looper_prebaked_effect(static_cast<uint32_t>(effect), strength);
+    std::lock_guard<std::mutex> lock(mBackend->mutex);
+    if (!mBackend->ready) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
+    int32_t ret = mBackend->perform(static_cast<uint32_t>(effect) + (mBackend->liveTap ? 0x1000 : 0), strength);
     if (ret < 0) {
         ALOGE("AAC perform failed: %d\n", ret);
         return ndk::ScopedAStatus(AStatus_fromExceptionCode(EX_SERVICE_SPECIFIC));
@@ -119,9 +114,13 @@ ndk::ScopedAStatus Vibrator::getSupportedEffects(std::vector<Effect>* _aidl_retu
 }
 
 ndk::ScopedAStatus Vibrator::setAmplitude(float amplitude) {
+    if (!(amplitude > 0.0f && amplitude <= 1.0f))
+        return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
     uint8_t tmp = (uint8_t)(amplitude * 0xff);
 
-    int32_t ret = aac_vibra_setAmplitude(tmp);
+    std::lock_guard<std::mutex> lock(mBackend->mutex);
+    if (!mBackend->ready) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
+    int32_t ret = mBackend->amplitude(tmp);
     if (ret) {
         ALOGE("AAC set amplitude failed: %d\n", ret);
         return ndk::ScopedAStatus(AStatus_fromExceptionCode(EX_SERVICE_SPECIFIC));
